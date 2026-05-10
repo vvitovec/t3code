@@ -78,6 +78,8 @@ function makeElectronWindowLayer(window: ReturnType<typeof makeTestWindow>["wind
       reveal: () => Effect.void,
       sendAll: () => Effect.void,
       destroyAll: Effect.void,
+      installFullscreenInterceptors: () => Effect.void,
+      toggleFullscreen: () => Effect.void,
       syncAllAppearance: () => Effect.void,
     }),
   );

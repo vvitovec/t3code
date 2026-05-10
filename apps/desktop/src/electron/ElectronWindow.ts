@@ -7,6 +7,8 @@ import * as Ref from "effect/Ref";
 
 import * as Electron from "electron";
 
+import * as MacNotchFullscreen from "./MacNotchFullscreen.ts";
+
 export class ElectronWindowCreateError extends Data.TaggedError("ElectronWindowCreateError")<{
   readonly cause: unknown;
 }> {
@@ -27,6 +29,8 @@ export interface ElectronWindowShape {
   readonly reveal: (window: Electron.BrowserWindow) => Effect.Effect<void>;
   readonly sendAll: (channel: string, ...args: readonly unknown[]) => Effect.Effect<void>;
   readonly destroyAll: Effect.Effect<void>;
+  readonly installFullscreenInterceptors: (window: Electron.BrowserWindow) => Effect.Effect<void>;
+  readonly toggleFullscreen: (window: Electron.BrowserWindow) => Effect.Effect<void>;
   readonly syncAllAppearance: <E, R>(
     sync: (window: Electron.BrowserWindow) => Effect.Effect<void, E, R>,
   ) => Effect.Effect<void, E, R>;
@@ -118,6 +122,20 @@ const make = Effect.gen(function* () {
         window.destroy();
       }
     }),
+    installFullscreenInterceptors: (window) =>
+      Effect.sync(() => {
+        if (process.platform !== "darwin" || window.isDestroyed()) {
+          return;
+        }
+        MacNotchFullscreen.install(window);
+      }),
+    toggleFullscreen: (window) =>
+      Effect.promise(async () => {
+        if (window.isDestroyed()) {
+          return;
+        }
+        await MacNotchFullscreen.toggle(window);
+      }),
     syncAllAppearance: Effect.fn("desktop.electron.window.syncAllAppearance")(function* <E, R>(
       sync: (window: Electron.BrowserWindow) => Effect.Effect<void, E, R>,
     ) {

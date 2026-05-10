@@ -98,6 +98,8 @@ function makeHarness(options: UpdatesHarnessOptions = {}) {
         sentStates.push(state as DesktopUpdateState);
       }),
     destroyAll: Effect.void,
+    installFullscreenInterceptors: () => Effect.void,
+    toggleFullscreen: () => Effect.void,
     syncAllAppearance: () => Effect.void,
   } satisfies ElectronWindow.ElectronWindowShape);
 

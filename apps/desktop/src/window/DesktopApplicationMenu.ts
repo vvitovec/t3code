@@ -39,6 +39,15 @@ const dispatchMenuAction = Effect.fn("desktop.menu.dispatchMenuAction")(function
   yield* desktopWindow.dispatchMenuAction(action);
 });
 
+const toggleFullscreen = Effect.fn("desktop.menu.toggleFullscreen")(function* (): Effect.fn.Return<
+  void,
+  DesktopWindow.DesktopWindowError,
+  DesktopWindow.DesktopWindow
+> {
+  const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  yield* desktopWindow.toggleFullscreen;
+});
+
 const checkForUpdatesFromMenu: Effect.Effect<
   void,
   never,
@@ -127,6 +136,9 @@ const make = Effect.gen(function* () {
     const settingsClick = () => {
       runMenuEffect("open-settings", dispatchMenuAction("open-settings"));
     };
+    const toggleFullscreenClick = () => {
+      runMenuEffect("toggle-fullscreen", toggleFullscreen());
+    };
     const template: Electron.MenuItemConstructorOptions[] = [];
 
     if (environment.platform === "darwin") {
@@ -186,7 +198,13 @@ const make = Effect.gen(function* () {
           { role: "zoomIn", accelerator: "CmdOrCtrl+Plus", visible: false },
           { role: "zoomOut" },
           { type: "separator" },
-          { role: "togglefullscreen" },
+          environment.platform === "darwin"
+            ? {
+                label: "Toggle Full Screen",
+                accelerator: "Ctrl+Command+F",
+                click: toggleFullscreenClick,
+              }
+            : { role: "togglefullscreen" },
         ],
       },
       { role: "windowMenu" },

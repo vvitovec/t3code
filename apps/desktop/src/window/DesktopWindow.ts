@@ -58,6 +58,7 @@ export interface DesktopWindowShape {
   readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
   readonly handleBackendReady: Effect.Effect<void, DesktopWindowError>;
   readonly dispatchMenuAction: (action: string) => Effect.Effect<void, DesktopWindowError>;
+  readonly toggleFullscreen: Effect.Effect<void, DesktopWindowError>;
   readonly syncAppearance: Effect.Effect<void>;
 }
 
@@ -229,6 +230,8 @@ const make = Effect.gen(function* () {
       void runPromise(electronMenu.popupTemplate({ window, template: menuTemplate }));
     });
 
+    yield* electronWindow.installFullscreenInterceptors(window);
+
     window.webContents.setWindowOpenHandler(({ url }) => {
       if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
         void runPromise(electronShell.openExternal(url));
@@ -356,6 +359,11 @@ const make = Effect.gen(function* () {
 
       send();
     }),
+    toggleFullscreen: Effect.gen(function* () {
+      const existingWindow = yield* electronWindow.focusedMainOrFirst;
+      const targetWindow = Option.isSome(existingWindow) ? existingWindow.value : yield* createMain;
+      yield* electronWindow.toggleFullscreen(targetWindow);
+    }).pipe(Effect.withSpan("desktop.window.toggleFullscreen")),
     syncAppearance: Effect.gen(function* () {
       const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
       yield* electronWindow.syncAllAppearance((window) =>

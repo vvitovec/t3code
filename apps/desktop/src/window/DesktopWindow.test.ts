@@ -134,6 +134,8 @@ function makeTestLayer(input: {
     reveal: () => Effect.void,
     sendAll: () => Effect.void,
     destroyAll: Effect.void,
+    installFullscreenInterceptors: () => Effect.void,
+    toggleFullscreen: () => Effect.void,
     syncAllAppearance: (sync) => sync(input.window),
   } satisfies ElectronWindow.ElectronWindowShape);
 
