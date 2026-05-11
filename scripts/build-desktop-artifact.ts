@@ -30,6 +30,9 @@ const RepoRoot = Effect.service(Path.Path).pipe(
   Effect.flatMap((path) => path.fromFileUrl(new URL("..", import.meta.url))),
 );
 const encodeJsonString = Schema.encodeEffect(Schema.UnknownFromJsonString);
+const LOCAL_DESKTOP_EXPERIMENT = "notch-strip";
+const LOCAL_DESKTOP_PRODUCT_NAME = "T3 Code Notch";
+const LOCAL_DESKTOP_APP_ID = "com.t3tools.t3code.notchstrip";
 
 interface DesktopBuildIconAssets {
   readonly macIconPng: string;
@@ -211,6 +214,7 @@ interface StagePackageJson {
   readonly version: string;
   readonly buildVersion: string;
   readonly t3codeCommitHash: string;
+  readonly t3codeDesktopExperiment: string;
   readonly private: true;
   readonly description: string;
   readonly author: string;
@@ -551,9 +555,20 @@ export function resolveMockUpdateServerUrl(mockUpdateServerPort: number | undefi
 }
 
 export function resolveDesktopProductName(version: string): string {
-  return resolveDesktopUpdateChannel(version) === "nightly"
-    ? "T3 Code (Nightly)"
-    : (desktopPackageJson.productName ?? "T3 Code");
+  void version;
+  return LOCAL_DESKTOP_PRODUCT_NAME;
+}
+
+function resolveDesktopArtifactName(): string {
+  return "T3-Code-Notch-${version}-${arch}.${ext}";
+}
+
+function resolveDesktopAppId(): string {
+  return LOCAL_DESKTOP_APP_ID;
+}
+
+function shouldPublishUpdates() {
+  return false;
 }
 
 const createBuildConfig = Effect.fn("createBuildConfig")(function* (
@@ -565,9 +580,9 @@ const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   mockUpdateServerPort: number | undefined,
 ) {
   const buildConfig: Record<string, unknown> = {
-    appId: "com.t3tools.t3code",
+    appId: resolveDesktopAppId(),
     productName: resolveDesktopProductName(version),
-    artifactName: "T3-Code-${version}-${arch}.${ext}",
+    artifactName: resolveDesktopArtifactName(),
     asarUnpack: ["apps/desktop/dist-electron/*.node"],
     directories: {
       buildResources: "apps/desktop/resources",
@@ -575,7 +590,7 @@ const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   };
   const updateChannel = resolveDesktopUpdateChannel(version);
   const publishConfig = resolveGitHubPublishConfig(updateChannel);
-  if (publishConfig) {
+  if (publishConfig && shouldPublishUpdates()) {
     buildConfig.publish = [publishConfig];
   } else if (mockUpdates) {
     buildConfig.publish = [
@@ -784,6 +799,7 @@ const buildDesktopArtifact = Effect.fn("buildDesktopArtifact")(function* (
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
+    t3codeDesktopExperiment: LOCAL_DESKTOP_EXPERIMENT,
     private: true,
     description: "T3 Code desktop build",
     author: "T3 Tools",

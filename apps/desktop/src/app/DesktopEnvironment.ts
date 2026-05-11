@@ -7,9 +7,11 @@ import type {
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 
 import {
   type DesktopSettings,
@@ -81,6 +83,31 @@ export class DesktopEnvironment extends Context.Service<
 >()("t3/desktop/Environment") {}
 
 const APP_BASE_NAME = "T3 Code";
+const NOTCH_EXPERIMENT_ID = "notch-strip";
+const NOTCH_EXPERIMENT_BASE_NAME = "T3 Code Notch";
+
+const DesktopPackageMetadataSchema = Schema.Struct({
+  t3codeDesktopExperiment: Schema.optional(Schema.String),
+});
+type DesktopPackageMetadata = typeof DesktopPackageMetadataSchema.Type;
+const decodeDesktopPackageMetadata = Schema.decodeEffect(
+  Schema.fromJsonString(DesktopPackageMetadataSchema),
+);
+
+const readDesktopPackageMetadata = Effect.fn("desktop.environment.readPackageMetadata")(function* (
+  packageJsonPath: string,
+): Effect.fn.Return<DesktopPackageMetadata, never, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const raw = yield* fileSystem.readFileString(packageJsonPath).pipe(Effect.option);
+
+  if (Option.isNone(raw)) {
+    return {};
+  }
+
+  return yield* decodeDesktopPackageMetadata(raw.value).pipe(
+    Effect.catch(() => Effect.succeed({})),
+  );
+});
 
 function resolveDesktopAppStageLabel(input: {
   readonly isDevelopment: boolean;
@@ -137,12 +164,21 @@ function resolveDesktopRuntimeInfo(input: {
 
 const makeDesktopEnvironment = Effect.fn("desktop.environment.make")(function* (
   input: MakeDesktopEnvironmentInput,
-): Effect.fn.Return<DesktopEnvironmentShape, Config.ConfigError, Path.Path> {
+): Effect.fn.Return<
+  DesktopEnvironmentShape,
+  Config.ConfigError,
+  Path.Path | FileSystem.FileSystem
+> {
   const path = yield* Path.Path;
   const config = yield* DesktopConfig.DesktopConfig;
   const homeDirectory = input.homeDirectory;
   const devServerUrl = config.devServerUrl;
   const isDevelopment = Option.isSome(devServerUrl);
+  const rootDir = path.resolve(input.dirname, "../../..");
+  const appRoot = input.isPackaged ? input.appPath : rootDir;
+  const packageMetadata = yield* readDesktopPackageMetadata(path.join(appRoot, "package.json"));
+  const isNotchExperiment =
+    input.isPackaged && packageMetadata.t3codeDesktopExperiment === NOTCH_EXPERIMENT_ID;
   const appDataDirectory =
     input.platform === "win32"
       ? Option.getOrElse(config.appDataDirectory, () =>
@@ -151,17 +187,32 @@ const makeDesktopEnvironment = Effect.fn("desktop.environment.make")(function* (
       : input.platform === "darwin"
         ? path.join(homeDirectory, "Library", "Application Support")
         : Option.getOrElse(config.xdgConfigHome, () => path.join(homeDirectory, ".config"));
-  const baseDir = Option.getOrElse(config.t3Home, () => path.join(homeDirectory, ".t3"));
-  const rootDir = path.resolve(input.dirname, "../../..");
-  const appRoot = input.isPackaged ? input.appPath : rootDir;
-  const branding = resolveDesktopAppBranding({
+  const baseDir = Option.getOrElse(config.t3Home, () =>
+    path.join(homeDirectory, isNotchExperiment ? ".t3-notch-strip" : ".t3"),
+  );
+  const defaultBranding = resolveDesktopAppBranding({
     isDevelopment,
     appVersion: input.appVersion,
   });
+  const branding: DesktopAppBranding = isNotchExperiment
+    ? {
+        baseName: NOTCH_EXPERIMENT_BASE_NAME,
+        stageLabel: "Alpha",
+        displayName: NOTCH_EXPERIMENT_BASE_NAME,
+      }
+    : defaultBranding;
   const displayName = branding.displayName;
   const stateDir = path.join(baseDir, isDevelopment ? "dev" : "userdata");
-  const userDataDirName = isDevelopment ? "t3code-dev" : "t3code";
-  const legacyUserDataDirName = isDevelopment ? "T3 Code (Dev)" : "T3 Code (Alpha)";
+  const userDataDirName = isDevelopment
+    ? "t3code-dev"
+    : isNotchExperiment
+      ? "t3code-notch-strip"
+      : "t3code";
+  const legacyUserDataDirName = isDevelopment
+    ? "T3 Code (Dev)"
+    : isNotchExperiment
+      ? NOTCH_EXPERIMENT_BASE_NAME
+      : "T3 Code (Alpha)";
   const resourcesPath = input.resourcesPath;
 
   return DesktopEnvironment.of({
@@ -199,9 +250,21 @@ const makeDesktopEnvironment = Effect.fn("desktop.environment.make")(function* (
     otlpExportIntervalMs: config.otlpExportIntervalMs,
     branding,
     displayName,
-    appUserModelId: isDevelopment ? "com.t3tools.t3code.dev" : "com.t3tools.t3code",
-    linuxDesktopEntryName: isDevelopment ? "t3code-dev.desktop" : "t3code.desktop",
-    linuxWmClass: isDevelopment ? "t3code-dev" : "t3code",
+    appUserModelId: isDevelopment
+      ? "com.t3tools.t3code.dev"
+      : isNotchExperiment
+        ? "com.t3tools.t3code.notchstrip"
+        : "com.t3tools.t3code",
+    linuxDesktopEntryName: isDevelopment
+      ? "t3code-dev.desktop"
+      : isNotchExperiment
+        ? "t3code-notch-strip.desktop"
+        : "t3code.desktop",
+    linuxWmClass: isDevelopment
+      ? "t3code-dev"
+      : isNotchExperiment
+        ? "t3code-notch-strip"
+        : "t3code",
     userDataDirName,
     legacyUserDataDirName,
     defaultDesktopSettings: resolveDefaultDesktopSettings(input.appVersion),

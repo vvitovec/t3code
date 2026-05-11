@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
@@ -93,6 +94,33 @@ describe("DesktopEnvironment", () => {
       assert.equal(environment.logDir, "/tmp/t3/userdata/logs");
       assert.equal(environment.serverSettingsPath, "/tmp/t3/userdata/settings.json");
     }),
+  );
+
+  it.effect("isolates packaged notch experiment state from production data", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const appRoot = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-desktop-notch-app-",
+        });
+        yield* fileSystem.writeFileString(
+          `${appRoot}/package.json`,
+          '{"t3codeDesktopExperiment":"notch-strip"}\n',
+        );
+
+        const environment = yield* makeEnvironment({
+          appPath: appRoot,
+          isPackaged: true,
+        });
+
+        assert.equal(environment.displayName, "T3 Code Notch");
+        assert.equal(environment.baseDir, "/Users/alice/.t3-notch-strip");
+        assert.equal(environment.stateDir, "/Users/alice/.t3-notch-strip/userdata");
+        assert.equal(environment.userDataDirName, "t3code-notch-strip");
+        assert.equal(environment.legacyUserDataDirName, "T3 Code Notch");
+        assert.equal(environment.appUserModelId, "com.t3tools.t3code.notchstrip");
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect("resolves picker defaults without nullish sentinels", () =>
