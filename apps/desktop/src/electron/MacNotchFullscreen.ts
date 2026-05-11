@@ -69,10 +69,15 @@ function loadNativeBinding(): MacNotchNativeBinding | null {
     return nativeBinding;
   }
 
+  const unpackedDirname = __dirname.includes("app.asar")
+    ? __dirname.replace("app.asar", "app.asar.unpacked")
+    : null;
+
   for (const candidate of [
     `${__dirname}/MacNotchFullscreen.node`,
+    unpackedDirname ? `${unpackedDirname}/MacNotchFullscreen.node` : null,
     `${__dirname}/../native/build/MacNotchFullscreen.node`,
-  ]) {
+  ].filter((candidate): candidate is string => candidate !== null)) {
     try {
       nativeBinding = require(candidate) as MacNotchNativeBinding;
       return nativeBinding;
